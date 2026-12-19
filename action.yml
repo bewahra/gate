@@ -9,7 +9,7 @@ inputs:
   gate-version:
     description: Released bewahra-gate version to download when gate-binary is not supplied.
     required: false
-    default: v0.1.0-rc.2
+    default: v0.1.0-rc.3
   event-path:
     description: Path to the GitHub event payload supplied by GitHub Actions.
     required: true
@@ -71,7 +71,7 @@ runs:
             return
           fi
 
-          local version="${BEWAHRA_GATE_VERSION:-v0.1.0-rc.2}"
+          local version="${BEWAHRA_GATE_VERSION:-v0.1.0-rc.3}"
           local runner_os="${RUNNER_OS:-$(uname -s)}"
           local runner_arch="${RUNNER_ARCH:-$(uname -m)}"
           local target
