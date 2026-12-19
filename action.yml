@@ -1,0 +1,167 @@
+name: Bewahra Gate
+description: Run the compiled bewahra-gate binary and let Gate own pull request feedback.
+author: Bewahra
+
+inputs:
+  gate-binary:
+    description: Optional path or command name for a pre-installed compiled bewahra-gate binary.
+    required: false
+  gate-version:
+    description: Released bewahra-gate version to download when gate-binary is not supplied.
+    required: false
+    default: v0.1.0-rc.2
+  event-path:
+    description: Path to the GitHub event payload supplied by GitHub Actions.
+    required: true
+  repository-path:
+    description: Path to the checked-out repository workspace.
+    required: false
+    default: .
+  gate-api-origin:
+    description: Bewahra Gate API origin used for policy, upload, and credential exchange calls.
+    required: false
+  gate-credential:
+    description: Advanced compatibility token for local fixtures or pre-issued scoped Gate workflow credentials.
+    required: false
+  oidc-audience:
+    description: Audience requested when Gate obtains a GitHub Actions OIDC token.
+    required: false
+    default: bewahra-gate
+  git-fetch-token:
+    description: Token used by Gate when a private remote baseline fetch needs authentication.
+    required: false
+  github-token:
+    description: Token used by Gate for whole-pull-request issue comments.
+    required: false
+  github-api-origin:
+    description: GitHub API origin. Defaults to the GITHUB_API_URL environment value when omitted.
+    required: false
+  dashboard-origin:
+    description: Optional Bewahra dashboard origin used for stored analysis result links.
+    required: false
+  feedback-mode:
+    description: "Pull request feedback handling mode: off, optional, or required."
+    required: false
+    default: optional
+
+runs:
+  using: composite
+  steps:
+    - name: Run Gate
+      shell: bash
+      env:
+        BEWAHRA_GATE_BINARY: ${{ inputs.gate-binary }}
+        BEWAHRA_GATE_VERSION: ${{ inputs.gate-version }}
+        BEWAHRA_EVENT_PATH: ${{ inputs.event-path }}
+        BEWAHRA_REPOSITORY_PATH: ${{ inputs.repository-path }}
+        BEWAHRA_GATE_API_ORIGIN: ${{ inputs.gate-api-origin }}
+        BEWAHRA_GATE_CREDENTIAL: ${{ inputs.gate-credential }}
+        BEWAHRA_OIDC_AUDIENCE: ${{ inputs.oidc-audience }}
+        BEWAHRA_GIT_FETCH_TOKEN: ${{ inputs.git-fetch-token }}
+        BEWAHRA_GITHUB_TOKEN: ${{ inputs.github-token }}
+        BEWAHRA_GITHUB_API_ORIGIN_INPUT: ${{ inputs.github-api-origin }}
+        BEWAHRA_DASHBOARD_ORIGIN: ${{ inputs.dashboard-origin }}
+        BEWAHRA_FEEDBACK_MODE: ${{ inputs.feedback-mode }}
+      run: |
+        set -euo pipefail
+
+        install_gate_binary() {
+          if [ -n "${BEWAHRA_GATE_BINARY:-}" ]; then
+            printf '%s\n' "$BEWAHRA_GATE_BINARY"
+            return
+          fi
+
+          local version="${BEWAHRA_GATE_VERSION:-v0.1.0-rc.2}"
+          local runner_os="${RUNNER_OS:-$(uname -s)}"
+          local runner_arch="${RUNNER_ARCH:-$(uname -m)}"
+          local target
+          local archive_suffix
+          local binary_name=bewahra-gate
+
+          case "$runner_os:$runner_arch" in
+            Linux:X64|Linux:x86_64|Linux:amd64)
+              target=x86_64-unknown-linux-gnu
+              archive_suffix=tar.xz
+              ;;
+            Linux:ARM64|Linux:aarch64)
+              target=aarch64-unknown-linux-gnu
+              archive_suffix=tar.xz
+              ;;
+            macOS:X64|Darwin:x86_64)
+              target=x86_64-apple-darwin
+              archive_suffix=tar.xz
+              ;;
+            macOS:ARM64|Darwin:arm64|Darwin:aarch64)
+              target=aarch64-apple-darwin
+              archive_suffix=tar.xz
+              ;;
+            Windows:X64|Windows:x86_64|Windows:amd64)
+              target=x86_64-pc-windows-msvc
+              archive_suffix=zip
+              binary_name=bewahra-gate.exe
+              ;;
+            Windows:ARM64|Windows:aarch64)
+              target=aarch64-pc-windows-msvc
+              archive_suffix=zip
+              binary_name=bewahra-gate.exe
+              ;;
+            *)
+              printf 'Unsupported runner platform for bewahra-gate release asset: %s/%s\n' "$runner_os" "$runner_arch" >&2
+              return 1
+              ;;
+          esac
+
+          local install_dir="${RUNNER_TEMP:-/tmp}/bewahra-gate-${version}-${target}"
+          local archive="$install_dir/bewahra-gate-${target}.${archive_suffix}"
+          local url="https://github.com/bewahra/gate/releases/download/${version}/bewahra-gate-${target}.${archive_suffix}"
+
+          mkdir -p "$install_dir"
+          curl -fsSL "$url" -o "$archive"
+          case "$archive_suffix" in
+            tar.xz) tar -xJf "$archive" -C "$install_dir" ;;
+            zip) unzip -q "$archive" -d "$install_dir" ;;
+          esac
+
+          local binary_path="$install_dir/$binary_name"
+          if [ ! -f "$binary_path" ]; then
+            while IFS= read -r candidate; do
+              binary_path="$candidate"
+              break
+            done < <(find "$install_dir" -type f -name "$binary_name")
+          fi
+          if [ ! -f "$binary_path" ]; then
+            printf 'Downloaded bewahra-gate archive did not contain %s\n' "$binary_name" >&2
+            return 1
+          fi
+
+          chmod +x "$binary_path"
+          printf '%s\n' "$binary_path"
+        }
+
+        gate_binary="$(install_gate_binary)"
+
+        args=(
+          run
+          --event-path "$BEWAHRA_EVENT_PATH"
+          --repository-path "$BEWAHRA_REPOSITORY_PATH"
+        )
+
+        if [ -n "${BEWAHRA_GATE_API_ORIGIN:-}" ]; then
+          args+=(--gate-api-origin "$BEWAHRA_GATE_API_ORIGIN")
+        fi
+        if [ -n "${BEWAHRA_OIDC_AUDIENCE:-}" ]; then
+          args+=(--oidc-audience "$BEWAHRA_OIDC_AUDIENCE")
+        fi
+        if [ -n "${BEWAHRA_GITHUB_API_ORIGIN_INPUT:-}" ]; then
+          args+=(--github-api-origin "$BEWAHRA_GITHUB_API_ORIGIN_INPUT")
+        elif [ -n "${GITHUB_API_URL:-}" ]; then
+          args+=(--github-api-origin "$GITHUB_API_URL")
+        fi
+        if [ -n "${BEWAHRA_DASHBOARD_ORIGIN:-}" ]; then
+          args+=(--dashboard-origin "$BEWAHRA_DASHBOARD_ORIGIN")
+        fi
+        if [ -n "${BEWAHRA_FEEDBACK_MODE:-}" ]; then
+          args+=(--feedback-mode "$BEWAHRA_FEEDBACK_MODE")
+        fi
+
+        "$gate_binary" "${args[@]}" < /dev/null

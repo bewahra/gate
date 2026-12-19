@@ -1,0 +1,38 @@
+name: Bewahra Gate
+
+"on":
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+  id-token: write
+  issues: write
+
+jobs:
+  gate:
+    name: Gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+
+      - name: Run Bewahra Gate
+        uses: bewahra/gate@v0
+        with:
+          event-path: ${{ github.event_path }}
+          repository-path: ${{ github.workspace }}
+          gate-api-origin: ${{ vars.BEWAHRA_GATE_API_ORIGIN }}
+          oidc-audience: ${{ vars.BEWAHRA_GATE_OIDC_AUDIENCE || 'bewahra-gate' }}
+          git-fetch-token: ${{ secrets.GITHUB_TOKEN }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          github-api-origin: ${{ github.api_url }}
+          dashboard-origin: ${{ vars.BEWAHRA_DASHBOARD_ORIGIN }}
+          feedback-mode: optional

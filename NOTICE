@@ -1,0 +1,10 @@
+bewahra
+Copyright 2026 Benjamin Green
+
+This product includes software developed by Benjamin Green.
+
+The contents of this repository are not uniformly licensed. The Apache License,
+Version 2.0 in the accompanying LICENSE file applies to the open-tier paths
+enumerated in LICENSING.md. Other paths — including the continuous-integration
+enforcement binary, the hosted control plane, the dashboard and the public web
+surfaces — are reserved under the terms in LICENSE-RESERVED.
